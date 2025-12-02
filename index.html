@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Path - College Eligibility Matcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+        }
+        /* Custom scrollbar for a cleaner look */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #a0aec0; /* Tailwind gray-400 */
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background-color: #edf2f7; /* Tailwind gray-200 */
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold text-blue-700">Global Path Finder</h1>
+            <p class="text-xl text-gray-600 mt-2">Find Your Eligible Colleges Abroad Instantly</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Input Form Card -->
+            <div id="input-form-card" class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg h-fit sticky top-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 border-b pb-3">Your Profile Details</h2>
+                
+                <div id="auth-status" class="text-xs text-gray-500 mb-4">
+                    <p>App ID: <span id="app-id-display" class="font-mono text-blue-600">Loading...</span></p>
+                    <p>User ID: <span id="user-id-display" class="font-mono text-green-600">Loading...</span></p>
+                </div>
+
+                <form id="profile-form" class="space-y-4">
+                    <!-- Name -->
+                    <div>
+                        <label for="student-name" class="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                        <input type="text" id="student-name" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150" placeholder="Enter your full name">
+                    </div>
+
+                    <!-- Academic Percentage -->
+                    <div>
+                        <label for="percentage" class="block text-sm font-medium text-gray-700 mb-1">Academic Percentage (0-100)</label>
+                        <input type="number" id="percentage" required min="0" max="100" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150" placeholder="e.g., 75">
+                    </div>
+
+                    <!-- English Score (Simplified) -->
+                    <div>
+                        <label for="english-score" class="block text-sm font-medium text-gray-700 mb-1">English Test Score (e.g., IELTS 6.5 = 6.5)</label>
+                        <input type="number" id="english-score" required step="0.5" min="4.0" max="9.0" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150" placeholder="e.g., 6.5">
+                    </div>
+
+                    <!-- Target Country -->
+                    <div>
+                        <label for="target-country" class="block text-sm font-medium text-gray-700 mb-1">Target Country</label>
+                        <select id="target-country" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+                            <option value="">Any Country</option>
+                            <option value="Canada">Canada</option>
+                            <option value="UK">United Kingdom</option>
+                            <option value="USA">United States</option>
+                            <option value="Australia">Australia</option>
+                            <option value="Germany">Germany</option>
+                        </select>
+                    </div>
+
+                    <!-- Degree Level -->
+                    <div>
+                        <label for="degree-level" class="block text-sm font-medium text-gray-700 mb-1">Target Degree Level</label>
+                        <select id="degree-level" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+                            <option value="">Any Level</option>
+                            <option value="Undergraduate">Undergraduate (Bachelor's)</option>
+                            <option value="Postgraduate">Postgraduate (Master's)</option>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" id="match-button" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md hover:shadow-lg transition duration-300 ease-in-out transform hover:scale-[1.01] disabled:opacity-50">
+                        Find Eligible Colleges
+                    </button>
+                </form>
+            </div>
+
+            <!-- Results Section -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 border-b pb-3">
+                    Eligible Colleges (<span id="college-count">0</span> Found)
+                </h2>
+                
+                <div id="loading-indicator" class="text-center py-10 hidden">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+                    <p class="mt-4 text-blue-600 font-medium">Loading college data...</p>
+                </div>
+                
+                <div id="results-container" class="space-y-4 custom-scrollbar max-h-[80vh] overflow-y-auto">
+                    <p id="initial-message" class="text-center text-gray-500 py-10">
+                        Enter your profile details in the form to the left to find colleges that match your eligibility criteria.
+                    </p>
+                    <!-- Matched colleges will be injected here -->
+                </div>
+                
+                <div id="no-results-message" class="hidden text-center bg-yellow-50 p-6 rounded-lg border border-yellow-200 mt-4">
+                    <p class="font-semibold text-lg text-yellow-700">No Eligible Colleges Found.</p>
+                    <p class="text-yellow-600 mt-2">Try adjusting your Academic Percentage or English Test Score to broaden your search.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, addDoc, setDoc, onSnapshot, collection, query, where, getDocs, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- GLOBAL SETUP ---
+        setLogLevel('Debug');
+        let db, auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        // Mandatory global variables check
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { /* local fallback config if needed */ };
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        document.getElementById('app-id-display').textContent = appId;
+        const COLLEGE_COLLECTION_PATH = `artifacts/${appId}/public/data/colleges`;
+
+        const initialColleges = [
+            // Dummy data for a basic college matching system
+            { 
+                id: "UoT", 
+                name: "University of Toronto", 
+                country: "Canada", 
+                degree: "Postgraduate", 
+                minPercentage: 75, 
+                minIELTS: 6.5, 
+                description: "A leading global research university.",
+                logo: "https://placehold.co/50x50/1C3D6E/ffffff?text=U+T"
+            },
+            { 
+                id: "UBC", 
+                name: "University of British Columbia", 
+                country: "Canada", 
+                degree: "Undergraduate", 
+                minPercentage: 80, 
+                minIELTS: 7.0, 
+                description: "Known for research and scenic location in Vancouver.",
+                logo: "https://placehold.co/50x50/002145/ffffff?text=U+B+C"
+            },
+            { 
+                id: "KCL", 
+                name: "King's College London", 
+                country: "UK", 
+                degree: "Postgraduate", 
+                minPercentage: 65, 
+                minIELTS: 6.0, 
+                description: "Prestigious public research university located in central London.",
+                logo: "https://placehold.co/50x50/76232F/ffffff?text=K+C+L"
+            },
+            { 
+                id: "NYU", 
+                name: "New York University", 
+                country: "USA", 
+                degree: "Undergraduate", 
+                minPercentage: 85, 
+                minIELTS: 7.5, 
+                description: "Private research university with a large global presence.",
+                logo: "https://placehold.co/50x50/57068C/ffffff?text=N+Y+U"
+            },
+            { 
+                id: "UMelb", 
+                name: "University of Melbourne", 
+                country: "Australia", 
+                degree: "Postgraduate", 
+                minPercentage: 70, 
+                minIELTS: 6.5, 
+                description: "Australia's second oldest university, known for its high ranking.",
+                logo: "https://placehold.co/50x50/4A148C/ffffff?text=U+Mel"
+            },
+            { 
+                id: "RWTH", 
+                name: "RWTH Aachen University", 
+                country: "Germany", 
+                degree: "Undergraduate", 
+                minPercentage: 60, 
+                minIELTS: 5.5, 
+                description: "Leading technical university in Germany.",
+                logo: "https://placehold.co/50x50/374151/ffffff?text=RWTH"
+            },
+            // Lower bar for a 'safe' option
+            { 
+                id: "CQU", 
+                name: "CQUniversity Australia", 
+                country: "Australia", 
+                degree: "Undergraduate", 
+                minPercentage: 55, 
+                minIELTS: 5.5, 
+                description: "Offers a wide range of vocational and higher education courses.",
+                logo: "https://placehold.co/50x50/10B981/ffffff?text=CQU"
+            }
+        ];
+
+        // --- FIREBASE INITIALIZATION & AUTHENTICATION ---
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            // 1. Authenticate User
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                } else {
+                    // Sign in anonymously if initial token is not available
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                        userId = auth.currentUser.uid;
+                    } else {
+                        const anonUser = await signInAnonymously(auth);
+                        userId = anonUser.user.uid;
+                    }
+                }
+                
+                document.getElementById('user-id-display').textContent = userId;
+                isAuthReady = true;
+                
+                // 2. Load/Initialize Data AFTER Auth is ready
+                await loadCollegeData();
+            });
+
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+            document.getElementById('loading-indicator').innerHTML = '<p class="text-red-500">Error initializing Firebase.</p>';
+        }
+
+        /**
+         * Checks if the public college collection is empty and, if so, populates it.
+         */
+        async function loadCollegeData() {
+            document.getElementById('loading-indicator').classList.remove('hidden');
+
+            const collegeRef = collection(db, COLLEGE_COLLECTION_PATH);
+            try {
+                const snapshot = await getDocs(collegeRef);
+                
+                if (snapshot.empty) {
+                    console.log("College collection is empty. Populating with dummy data...");
+                    for (const college of initialColleges) {
+                        // Use setDoc to use the 'id' field as the document ID for cleaner reference
+                        await setDoc(doc(db, COLLEGE_COLLECTION_PATH, college.id), college);
+                    }
+                    console.log("Dummy data populated successfully.");
+                } else {
+                    console.log("College data already exists.");
+                }
+
+                // Attach real-time listener (onSnapshot) to the college data
+                onSnapshot(collegeRef, (querySnapshot) => {
+                    const colleges = [];
+                    querySnapshot.forEach((doc) => {
+                        colleges.push(doc.data());
+                    });
+                    
+                    // Store the live data globally (or pass it to the search function)
+                    window.COLLEGES_DATA = colleges;
+                    document.getElementById('loading-indicator').classList.add('hidden');
+                    console.log("Real-time college data updated.");
+                    // Re-run the search if the form has data
+                    const form = document.getElementById('profile-form');
+                    if (form.getAttribute('data-searched') === 'true') {
+                        runMatch();
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error loading or populating college data:", error);
+                document.getElementById('loading-indicator').innerHTML = `<p class="text-red-500">Error loading college data: ${error.message}</p>`;
+            }
+        }
+
+        /**
+         * Matches student profile against college eligibility requirements.
+         */
+        function runMatch() {
+            const form = document.getElementById('profile-form');
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+            
+            if (!window.COLLEGES_DATA || !isAuthReady) {
+                console.warn("Data or Auth not ready. Skipping match.");
+                return;
+            }
+
+            // Get student inputs
+            const studentPercentage = parseFloat(document.getElementById('percentage').value);
+            const studentEnglishScore = parseFloat(document.getElementById('english-score').value);
+            const targetCountry = document.getElementById('target-country').value;
+            const degreeLevel = document.getElementById('degree-level').value;
+            const studentName = document.getElementById('student-name').value;
+
+            // Set flag that a search has been performed
+            form.setAttribute('data-searched', 'true');
+            
+            let matchedColleges = [];
+
+            window.COLLEGES_DATA.forEach(college => {
+                let isEligible = true;
+
+                // 1. Check Academic Percentage
+                if (studentPercentage < college.minPercentage) {
+                    isEligible = false;
+                }
+
+                // 2. Check English Score
+                if (studentEnglishScore < college.minIELTS) {
+                    isEligible = false;
+                }
+
+                // 3. Check Target Country (Optional filter)
+                if (targetCountry && college.country !== targetCountry) {
+                    isEligible = false;
+                }
+
+                // 4. Check Degree Level (Optional filter)
+                if (degreeLevel && college.degree !== degreeLevel) {
+                    isEligible = false;
+                }
+
+                if (isEligible) {
+                    matchedColleges.push(college);
+                }
+            });
+
+            renderResults(matchedColleges, studentName);
+        }
+
+        /**
+         * Renders the matched college list on the UI.
+         */
+        function renderResults(colleges, studentName) {
+            const container = document.getElementById('results-container');
+            const countDisplay = document.getElementById('college-count');
+            const initialMessage = document.getElementById('initial-message');
+            const noResultsMessage = document.getElementById('no-results-message');
+
+            container.innerHTML = '';
+            countDisplay.textContent = colleges.length;
+            
+            if (colleges.length === 0) {
+                initialMessage.classList.add('hidden');
+                noResultsMessage.classList.remove('hidden');
+                return;
+            } else {
+                noResultsMessage.classList.add('hidden');
+            }
+            
+            initialMessage.classList.add('hidden');
+
+            colleges.forEach(college => {
+                const card = document.createElement('div');
+                card.className = 'bg-gray-50 p-5 border border-green-200 rounded-xl shadow-sm hover:shadow-md transition duration-200';
+                card.innerHTML = `
+                    <div class="flex items-start space-x-4">
+                        <img src="${college.logo}" alt="${college.name} Logo" class="w-12 h-12 rounded-lg object-cover border border-gray-200" onerror="this.onerror=null;this.src='https://placehold.co/50x50/3B82F6/ffffff?text=Intl';" />
+                        <div class="flex-grow">
+                            <h3 class="text-xl font-bold text-green-700">${college.name}</h3>
+                            <p class="text-sm text-gray-500">${college.country} &bull; ${college.degree}</p>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-gray-700 text-sm">${college.description}</p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <span class="px-3 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                            Min. Academics: ${college.minPercentage}%
+                        </span>
+                        <span class="px-3 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                            Min. English Score: ${college.minIELTS}
+                        </span>
+                        <span class="px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                            Eligible for ${studentName || 'Student'}
+                        </span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // --- EVENT LISTENER ---
+        document.getElementById('profile-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            runMatch();
+        });
+        
+    </script>
+</body>
+</html>
